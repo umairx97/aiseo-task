@@ -477,6 +477,29 @@ dt {
   padding: 32px;
 }
 
+.state-card-loading {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  min-height: 240px;
+  gap: 14px;
+}
+
+.simple-loader {
+  width: 28px;
+  height: 28px;
+  border: 3px solid rgba(148, 163, 184, 0.22);
+  border-top-color: var(--app-heading-accent);
+  border-radius: 999px;
+  animation: simple-loader-spin 0.8s linear infinite;
+}
+
+@keyframes simple-loader-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 @media (width <= 1120px) {
   body {
     overflow: auto;

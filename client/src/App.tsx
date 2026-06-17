@@ -469,10 +469,9 @@ function App() {
   if (loadState === 'loading' || loadState === 'idle') {
     return (
       <main className="app-shell">
-        <section className="state-card">
-          <p className="eyebrow">Loading venue</p>
-          <h1>Preparing the seating map</h1>
-          <p>The interactive arena layout is being loaded.</p>
+        <section className="state-card state-card-loading">
+          <span aria-hidden="true" className="simple-loader" />
+          <p className="muted-copy">Loading...</p>
         </section>
       </main>
     )
@@ -673,7 +672,9 @@ function App() {
               <>
                 <h2>{activeSeat.id}</h2>
                 <p className="live-status-copy" data-testid="live-status">
-                  {changedSeatIds.includes(activeSeat.id) ? 'Live status updated just now' : 'Live seat updates connected'}
+                  {changedSeatIds.includes(activeSeat.id)
+                    ? 'Live status updated just now'
+                    : 'Live seat updates connected'}
                 </p>
                 <dl className="detail-list">
                   <div>

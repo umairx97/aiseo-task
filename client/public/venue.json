@@ -98,7 +98,7 @@
     {
       "id": "B",
       "label": "Northeast Bowl",
-      "transform": { "x": 930, "y": 50, "scale": 1 },
+      "transform": { "x": 872, "y": 50, "scale": 1 },
       "rows": [
         {
           "index": 1,
@@ -190,7 +190,7 @@
     {
       "id": "C",
       "label": "Southwest Bowl",
-      "transform": { "x": 10, "y": 620, "scale": 1 },
+      "transform": { "x": 10, "y": 566, "scale": 1 },
       "rows": [
         {
           "index": 1,
@@ -282,7 +282,7 @@
     {
       "id": "D",
       "label": "Southeast Bowl",
-      "transform": { "x": 930, "y": 620, "scale": 1 },
+      "transform": { "x": 872, "y": 566, "scale": 1 },
       "rows": [
         {
           "index": 1,
