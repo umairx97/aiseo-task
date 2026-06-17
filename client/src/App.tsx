@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import './index.css'
+import { useLiveSeatUpdates } from './hooks/useLiveSeatUpdates'
+import { useThemeMode } from './hooks/useThemeMode'
+import { useTouchViewport } from './hooks/useTouchViewport'
+import { useVenueData } from './hooks/useVenueData'
 import { buildSeatGlyphPath, buildSeatLayers, findSeatAtPoint, getSectionLabelPosition } from './lib/render'
+import { getSeatSelectionStorageKey } from './lib/storage'
 import { buildVenueModel } from './lib/venue'
-import type { SeatStatusUpdateMessage, SeatViewModel, VenueData } from './types'
+import type { SeatViewModel } from './types'
 
 const MAX_SELECTED_SEATS = 8
-const STORAGE_KEY = 'aiseo-seat-selection'
-const THEME_STORAGE_KEY = 'aiseo-theme'
 const PRICE_BY_TIER: Record<number, number> = {
   1: 79,
   2: 129,
@@ -21,46 +24,24 @@ const STATUS_META = {
   held: { label: 'Held', fill: '#64748b', locked: true }
 } as const
 
-type LoadState = 'idle' | 'loading' | 'ready' | 'error'
 type Direction = 'left' | 'right' | 'up' | 'down'
-type ThemeMode = 'dark' | 'light'
-
-interface TouchViewportState {
-  panX: number
-  panY: number
-  scale: number
-}
-
-interface TouchPoint {
-  clientX: number
-  clientY: number
-}
 
 function App() {
-  const [loadState, setLoadState] = useState<LoadState>('idle')
-  const [venue, setVenue] = useState<VenueData | null>(null)
+  const { errorMessage, initialActiveSeatId, initialSelectedSeatIds, loadState, venue } = useVenueData()
+  const { themeMode, setThemeMode } = useThemeMode()
+  const { changedSeatIds, liveSeatStatuses } = useLiveSeatUpdates()
+  const {
+    handleMapTouchEnd,
+    handleMapTouchMove,
+    handleMapTouchStart,
+    resetTouchViewport,
+    shouldIgnorePointerTap,
+    touchViewport
+  } = useTouchViewport()
   const [selectedSeatIds, setSelectedSeatIds] = useState<string[]>([])
   const [activeSeatId, setActiveSeatId] = useState<string | null>(null)
   const [showHeatmap, setShowHeatmap] = useState(false)
-  const [errorMessage, setErrorMessage] = useState('')
-  const [themeMode, setThemeMode] = useState<ThemeMode>(() => readStoredTheme())
-  const [liveSeatStatuses, setLiveSeatStatuses] = useState<Record<string, SeatViewModel['status']>>({})
-  const [changedSeatIds, setChangedSeatIds] = useState<string[]>([])
-  const [touchViewport, setTouchViewport] = useState<TouchViewportState>({
-    panX: 0,
-    panY: 0,
-    scale: 1
-  })
   const mapSvgRef = useRef<SVGSVGElement | null>(null)
-  const touchStateRef = useRef({
-    baseDistance: 0,
-    basePanX: 0,
-    basePanY: 0,
-    baseScale: 1,
-    midpointX: 0,
-    midpointY: 0,
-    suppressTapUntil: 0
-  })
 
   const resolvedVenue = useMemo(() => {
     if (!venue) {
@@ -95,6 +76,20 @@ function App() {
     return buildVenueModel(resolvedVenue)
   }, [resolvedVenue])
 
+  /**
+   * Initial venue restoration is applied only after the remote file is ready so
+   * the active seat and persisted selection are seeded exactly once from the
+   * same normalized dataset.
+   */
+  useEffect(() => {
+    if (loadState !== 'ready') {
+      return
+    }
+
+    setSelectedSeatIds(initialSelectedSeatIds)
+    setActiveSeatId(initialActiveSeatId)
+  }, [initialActiveSeatId, initialSelectedSeatIds, loadState])
+
   const activeSeat = activeSeatId && venueModel ? venueModel.seatMap[activeSeatId] : null
   const selectedSeats = venueModel
     ? selectedSeatIds.map((seatId) => venueModel.seatMap[seatId]).filter((seat): seat is SeatViewModel => Boolean(seat))
@@ -107,51 +102,29 @@ function App() {
 
     return buildSeatLayers(venueModel.seats, selectedSeatIds, activeSeatId, showHeatmap, changedSeatIds)
   }, [activeSeatId, changedSeatIds, selectedSeatIds, showHeatmap, venueModel])
-
-  /**
-   * The data-loading step restores the venue and any persisted selection in one
-   * sequence so the UI can immediately paint the last valid state after a
-   * reload without showing selected ids that no longer exist.
-   */
-  useEffect(() => {
-    const loadVenue = async () => {
-      try {
-        setLoadState('loading')
-        const response = await fetch('/venue.json')
-
-        if (!response.ok) {
-          throw new Error('Unable to load venue data.')
-        }
-
-        const venueData = (await response.json()) as VenueData
-        const model = buildVenueModel(venueData)
-        const persistedSelection = readStoredSeatIds()
-        const restoredSelection = persistedSelection.filter((seatId) => {
-          const seat = model.seatMap[seatId]
-          return seat && seat.status === 'available'
-        })
-
-        setVenue(venueData)
-        setSelectedSeatIds(restoredSelection)
-        setActiveSeatId(model.orderedSeatIds[0] ?? null)
-        setLoadState('ready')
-      } catch (error) {
-        setErrorMessage(error instanceof Error ? error.message : 'Unable to load venue data.')
-        setLoadState('error')
-      }
+  const seatStatusCounts = useMemo(() => {
+    /**
+     * Legend totals are derived from the resolved venue model instead of stored
+     * separately so WebSocket updates, initial venue data, and any future seat
+     * state changes all flow through one source of truth.
+     */
+    const counts = {
+      available: 0,
+      reserved: 0,
+      sold: 0,
+      held: 0
     }
 
-    void loadVenue()
-  }, [])
+    if (!venueModel) {
+      return counts
+    }
 
-  /**
-   * Theme preference is applied at the document root so CSS can switch whole
-   * palettes without duplicating component markup or branching render logic.
-   */
-  useEffect(() => {
-    document.documentElement.dataset.theme = themeMode
-    localStorage.setItem(THEME_STORAGE_KEY, themeMode)
-  }, [themeMode])
+    for (const seat of venueModel.seats) {
+      counts[seat.status] += 1
+    }
+
+    return counts
+  }, [venueModel])
 
   /**
    * Selection persistence stays isolated to the seat-id list so the stored
@@ -162,7 +135,7 @@ function App() {
       return
     }
 
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(selectedSeatIds))
+    localStorage.setItem(getSeatSelectionStorageKey(), JSON.stringify(selectedSeatIds))
   }, [selectedSeatIds, venueModel])
 
   /**
@@ -179,36 +152,6 @@ function App() {
       return currentSelection.filter((seatId) => venueModel.seatMap[seatId]?.status === 'available')
     })
   }, [venueModel])
-
-  /**
-   * The WebSocket connection streams deterministic seat-status updates from the
-   * server, and each changed seat is briefly flagged so the map can animate the
-   * new status for the user.
-   */
-  useEffect(() => {
-    const webSocket = new WebSocket('ws://127.0.0.1:4000/seat-updates')
-
-    webSocket.onmessage = (event) => {
-      const message = JSON.parse(event.data) as SeatStatusUpdateMessage
-
-      if (message.type !== 'seat-status-update') {
-        return
-      }
-
-      setLiveSeatStatuses((currentStatuses) => ({
-        ...currentStatuses,
-        [message.payload.seatId]: message.payload.status
-      }))
-      setChangedSeatIds((currentSeatIds) => [...new Set([...currentSeatIds, message.payload.seatId])])
-      window.setTimeout(() => {
-        setChangedSeatIds((currentSeatIds) => currentSeatIds.filter((seatId) => seatId !== message.payload.seatId))
-      }, 1_400)
-    }
-
-    return () => {
-      webSocket.close()
-    }
-  }, [])
 
   /**
    * Keyboard control is centralized on the SVG container. This keeps the DOM
@@ -306,7 +249,7 @@ function App() {
       return null
     }
 
-    if (Date.now() < touchStateRef.current.suppressTapUntil) {
+    if (shouldIgnorePointerTap()) {
       return null
     }
 
@@ -336,85 +279,6 @@ function App() {
 
     setActiveSeatId(seat.id)
     toggleSeatSelection(seat.id)
-  }
-
-  /**
-   * Touch gestures use the current touch list to switch between one-finger panning
-   * and two-finger pinch zoom, while a short tap-suppression window prevents the
-   * follow-up click event from firing immediately after a drag or pinch gesture.
-   */
-  const handleMapTouchStart = (event: React.TouchEvent<HTMLDivElement>) => {
-    if (event.touches.length === 2) {
-      const firstTouch = event.touches[0]
-      const secondTouch = event.touches[1]
-
-      if (!firstTouch || !secondTouch) {
-        return
-      }
-
-      touchStateRef.current.baseDistance = getTouchDistance(firstTouch, secondTouch)
-      touchStateRef.current.baseScale = touchViewport.scale
-      touchStateRef.current.basePanX = touchViewport.panX
-      touchStateRef.current.basePanY = touchViewport.panY
-      touchStateRef.current.midpointX = (firstTouch.clientX + secondTouch.clientX) / 2
-      touchStateRef.current.midpointY = (firstTouch.clientY + secondTouch.clientY) / 2
-      return
-    }
-
-    if (event.touches.length === 1 && touchViewport.scale > 1) {
-      touchStateRef.current.basePanX = touchViewport.panX - event.touches[0].clientX
-      touchStateRef.current.basePanY = touchViewport.panY - event.touches[0].clientY
-    }
-  }
-
-  const handleMapTouchMove = (event: React.TouchEvent<HTMLDivElement>) => {
-    if (event.touches.length === 2) {
-      event.preventDefault()
-      const firstTouch = event.touches[0]
-      const secondTouch = event.touches[1]
-
-      if (!firstTouch || !secondTouch) {
-        return
-      }
-
-      const nextDistance = getTouchDistance(firstTouch, secondTouch)
-      const rawScale = touchStateRef.current.baseScale * (nextDistance / touchStateRef.current.baseDistance)
-      const nextScale = clampValue(rawScale, 1, 2.8)
-      const nextMidpointX = (firstTouch.clientX + secondTouch.clientX) / 2
-      const nextMidpointY = (firstTouch.clientY + secondTouch.clientY) / 2
-
-      setTouchViewport({
-        scale: nextScale,
-        panX: touchStateRef.current.basePanX + (nextMidpointX - touchStateRef.current.midpointX),
-        panY: touchStateRef.current.basePanY + (nextMidpointY - touchStateRef.current.midpointY)
-      })
-      touchStateRef.current.suppressTapUntil = Date.now() + 300
-      return
-    }
-
-    if (event.touches.length === 1 && touchViewport.scale > 1) {
-      event.preventDefault()
-      setTouchViewport((currentViewport) => ({
-        ...currentViewport,
-        panX: touchStateRef.current.basePanX + event.touches[0].clientX,
-        panY: touchStateRef.current.basePanY + event.touches[0].clientY
-      }))
-      touchStateRef.current.suppressTapUntil = Date.now() + 300
-    }
-  }
-
-  const handleMapTouchEnd = () => {
-    setTouchViewport((currentViewport) => {
-      if (currentViewport.scale === 1) {
-        return {
-          scale: 1,
-          panX: 0,
-          panY: 0
-        }
-      }
-
-      return currentViewport
-    })
   }
 
   /**
@@ -538,7 +402,7 @@ function App() {
           <button
             className="ghost-button"
             data-testid="reset-view"
-            onClick={() => setTouchViewport({ scale: 1, panX: 0, panY: 0 })}
+            onClick={resetTouchViewport}
             type="button"
           >
             Reset view
@@ -559,10 +423,10 @@ function App() {
           </div>
 
           <div className="legend">
-            <LegendSwatch color={STATUS_META.available.fill} label="Available" />
-            <LegendSwatch color={STATUS_META.reserved.fill} label="Reserved" />
-            <LegendSwatch color={STATUS_META.sold.fill} label="Sold" />
-            <LegendSwatch color={STATUS_META.held.fill} label="Held" />
+            <LegendSwatch color={STATUS_META.available.fill} count={seatStatusCounts.available} label="Available" />
+            <LegendSwatch color={STATUS_META.reserved.fill} count={seatStatusCounts.reserved} label="Reserved" />
+            <LegendSwatch color={STATUS_META.sold.fill} count={seatStatusCounts.sold} label="Sold" />
+            <LegendSwatch color={STATUS_META.held.fill} count={seatStatusCounts.held} label="Held" />
           </div>
 
           <div
@@ -755,11 +619,11 @@ function App() {
   )
 }
 
-function LegendSwatch({ color, label }: { color: string; label: string }) {
+function LegendSwatch({ color, count, label }: { color: string; count: number; label: string }) {
   return (
     <span className="legend-item">
       <span aria-hidden="true" className="legend-dot" style={{ backgroundColor: color }} />
-      {label}
+      {label} ({count})
     </span>
   )
 }
@@ -779,59 +643,8 @@ function getHeatmapColor(priceTier: number) {
   return palette[priceTier] ?? '#a855f7'
 }
 
-/**
- * Persisted seat ids are treated as untrusted input because localStorage can be
- * edited manually. Invalid or stale payloads are discarded before state is
- * restored.
- */
-function readStoredSeatIds() {
-  try {
-    const storedValue = localStorage.getItem(STORAGE_KEY)
-
-    if (!storedValue) {
-      return []
-    }
-
-    const parsedValue = JSON.parse(storedValue)
-
-    if (!Array.isArray(parsedValue)) {
-      return []
-    }
-
-    return parsedValue.filter((value): value is string => typeof value === 'string')
-  } catch {
-    return []
-  }
-}
-
 function buildSeatAriaLabel(seat: SeatViewModel) {
   return `${seat.sectionLabel}, row ${seat.rowIndex}, seat ${seat.seatNumber}, price ${getSeatPrice(seat.priceTier)} dollars, status ${STATUS_META[seat.status].label}`
-}
-
-function readStoredTheme(): ThemeMode {
-  const storedTheme = localStorage.getItem(THEME_STORAGE_KEY)
-
-  if (storedTheme === 'light') {
-    return 'light'
-  }
-
-  return 'dark'
-}
-
-function getTouchDistance(firstTouch: TouchPoint, secondTouch: TouchPoint) {
-  return Math.hypot(firstTouch.clientX - secondTouch.clientX, firstTouch.clientY - secondTouch.clientY)
-}
-
-function clampValue(value: number, minValue: number, maxValue: number) {
-  if (value < minValue) {
-    return minValue
-  }
-
-  if (value > maxValue) {
-    return maxValue
-  }
-
-  return value
 }
 
 export default App

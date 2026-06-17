@@ -505,6 +505,17 @@ dt {
     overflow: auto;
   }
 
+  .hero-card {
+    padding-right: 24px;
+  }
+
+  .hero-actions {
+    flex-basis: 100%;
+    width: 100%;
+    padding-top: 14px;
+    justify-content: flex-start;
+  }
+
   .content-grid {
     grid-template-columns: 1fr;
     overflow: auto;
@@ -547,6 +558,11 @@ dt {
     padding-top: 0;
     padding-right: 0;
     justify-content: flex-start;
+  }
+
+  .ghost-button {
+    width: 100%;
+    justify-content: center;
   }
 
   .hero-card h1,

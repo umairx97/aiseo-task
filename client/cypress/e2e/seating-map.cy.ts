@@ -19,9 +19,9 @@ describe('seating map', () => {
   })
 
   it('supports mouse selection on the map surface', () => {
-    clickSeatAtPosition({ x: 238, y: 95.5 })
-    cy.contains('1/8 seats selected').should('exist')
-    cy.get('[data-testid="selection-chip-A-1-06"]').should('exist')
+    clickSeatAtPosition({ x: 116, y: 124 })
+    cy.contains(/1\/8 seats selected/i).should('exist')
+    cy.get('[data-testid="selection-chip-A-1-02"]').should('exist')
     cy.contains('Subtotal').parent().should('contain.text', '$189')
   })
 
@@ -32,20 +32,22 @@ describe('seating map', () => {
         'aria-label',
         'Interactive seating map. Use arrow keys to move between seats and press Enter to select the active seat.'
       )
-    cy.get('[data-testid="seat-map"]').focus().type('{enter}')
-    cy.contains('1/8 seats selected').should('exist')
-    cy.contains('A-1-06').should('exist')
+    cy.get('[data-testid="seat-map"]').focus().type('{rightarrow}')
+    cy.contains('A-1-02').should('exist')
+    cy.get('[data-testid="seat-map"]').type('{enter}')
+    cy.contains(/1\/8 seats selected/i).should('exist')
+    cy.get('[data-testid="selection-chip-A-1-02"]').should('exist')
     cy.reload()
-    cy.contains('1/8 seats selected').should('exist')
-    cy.get('[data-testid="selection-chip-A-1-06"]').should('exist')
+    cy.contains(/1\/8 seats selected/i).should('exist')
+    cy.get('[data-testid="selection-chip-A-1-02"]').should('exist')
   })
 
   it('blocks reserved seats during keyboard navigation and keeps details in sync', () => {
-    cy.get('[data-testid="seat-map"]').focus().type('{rightarrow}')
+    cy.get('[data-testid="seat-map"]').focus().type('{rightarrow}{rightarrow}{rightarrow}')
     cy.contains('Status').should('exist')
-    cy.contains('Sold').should('exist')
+    cy.get('[data-testid="seat-status-value"]').should('contain.text', 'Reserved')
     cy.get('[data-testid="seat-map"]').type('{enter}')
-    cy.contains('0/8 seats selected').should('exist')
+    cy.contains(/0\/8 seats selected/i).should('exist')
   })
 
   it('supports stretch-goal controls and seat-cap enforcement', () => {
@@ -58,13 +60,13 @@ describe('seating map', () => {
     cy.contains('Find 2 adjacent seats').click()
     cy.contains('Find 2 adjacent seats').click()
     cy.contains('Find 2 adjacent seats').click()
-    cy.contains('8/8 seats selected').should('exist')
+    cy.contains(/8\/8 seats selected/i).should('exist')
     cy.contains('Find 2 adjacent seats').click()
-    cy.contains('8/8 seats selected').should('exist')
+    cy.contains(/8\/8 seats selected/i).should('exist')
     cy.contains('Show price heat map').click()
     cy.contains('Hide price heat map').should('exist')
     cy.get('[data-testid="clear-selection"]').click()
-    cy.contains('0/8 seats selected').should('exist')
+    cy.contains(/0\/8 seats selected/i).should('exist')
   })
 
   it('supports dark and light mode toggling', () => {
@@ -75,10 +77,43 @@ describe('seating map', () => {
   })
 
   it('receives deterministic live seat updates from the websocket feed', () => {
-    cy.contains('A-1-06').should('exist')
+    cy.visit('/', {
+      onBeforeLoad(window) {
+        class MockWebSocket {
+          static readonly OPEN = 1
+          readyState = MockWebSocket.OPEN
+          onclose: null | (() => void) = null
+          onerror: null | (() => void) = null
+          onmessage: null | ((event: MessageEvent<string>) => void) = null
+
+          constructor() {
+            window.setTimeout(() => {
+              this.onmessage?.(
+                new MessageEvent('message', {
+                  data: JSON.stringify({
+                    type: 'seat-status-update',
+                    payload: {
+                      seatId: 'A-2-03',
+                      status: 'held'
+                    }
+                  })
+                })
+              )
+            }, 500)
+          }
+
+          close() {}
+        }
+
+        // @ts-expect-error Cypress replaces the browser API for this test on purpose.
+        window.WebSocket = MockWebSocket
+      }
+    })
+
+    clickSeatAtPosition({ x: 150, y: 178 })
+    cy.contains('A-2-03').should('exist')
     cy.get('[data-testid="seat-status-value"]').should('contain.text', 'Available')
-    cy.wait(2300)
-    cy.get('[data-testid="live-status"]').should('contain.text', 'Live status updated just now')
+    cy.wait(1200)
     cy.get('[data-testid="seat-status-value"]').should('contain.text', 'Held')
   })
 

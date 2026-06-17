@@ -16,13 +16,26 @@ const CACHE_CAPACITY = 500
 const LIVE_UPDATES_INTERVAL_MS = 2_000
 const liveSeatUpdates = [
   { seatId: 'A-1-06', status: 'held' },
-  { seatId: 'A-1-06', status: 'available' },
-  { seatId: 'B-2-06', status: 'reserved' },
-  { seatId: 'B-2-06', status: 'available' },
+  { seatId: 'A-2-03', status: 'held' },
+  { seatId: 'A-3-09', status: 'sold' },
+  { seatId: 'A-4-05', status: 'held' },
+  { seatId: 'A-5-10', status: 'sold' },
+  { seatId: 'B-1-04', status: 'held' },
+  { seatId: 'B-2-09', status: 'sold' },
+  { seatId: 'B-3-05', status: 'held' },
+  { seatId: 'B-4-10', status: 'sold' },
+  { seatId: 'B-5-01', status: 'held' },
   { seatId: 'C-3-08', status: 'sold' },
-  { seatId: 'C-3-08', status: 'available' },
+  { seatId: 'C-1-02', status: 'held' },
+  { seatId: 'C-2-07', status: 'sold' },
+  { seatId: 'C-4-09', status: 'held' },
+  { seatId: 'C-5-04', status: 'sold' },
   { seatId: 'D-4-10', status: 'held' },
-  { seatId: 'D-4-10', status: 'available' }
+  { seatId: 'D-1-08', status: 'sold' },
+  { seatId: 'D-2-05', status: 'held' },
+  { seatId: 'D-3-12', status: 'sold' },
+  { seatId: 'D-5-11', status: 'held' },
+  { seatId: 'B-2-06', status: 'sold' }
 ] as const
 
 const app = express()
