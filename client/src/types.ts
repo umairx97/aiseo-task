@@ -47,3 +47,11 @@ export interface SeatViewModel {
   priceTier: number
   status: SeatStatus
 }
+
+export interface SeatStatusUpdateMessage {
+  type: 'seat-status-update'
+  payload: {
+    seatId: string
+    status: SeatStatus
+  }
+}

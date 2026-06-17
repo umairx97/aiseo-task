@@ -9,7 +9,8 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "e2e:open": "cypress open",
-    "e2e:run": "start-server-and-test 'vite --host 127.0.0.1 --port 4173' http://127.0.0.1:4173 'cypress run'"
+    "e2e:run": "start-server-and-test 'vite --host 127.0.0.1 --port 4173' http://127.0.0.1:4173 'cypress run'",
+    "e2e:run:with-server": "start-server-and-test 'node ../server/dist/index.js' http://127.0.0.1:4000 'pnpm e2e:run'"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.1",

@@ -1,22 +1,39 @@
 import cors from 'cors'
 import express from 'express'
+import { createServer } from 'node:http'
 import { mockUsers } from './data/mockUsers.js'
 import { AsyncQueue } from './lib/asyncQueue.js'
 import { LruCache } from './lib/lruCache.js'
 import { MetricsTracker } from './lib/metrics.js'
 import { DualWindowRateLimiter } from './lib/rateLimiter.js'
 import type { UserRecord } from './types.js'
+import { WebSocketServer, WebSocket } from 'ws'
 
 const PORT = Number(process.env.PORT ?? 4000)
+const HOST = process.env.HOST || '127.0.0.1'
 const CACHE_TTL_MS = 60_000
 const CACHE_CAPACITY = 500
+const LIVE_UPDATES_INTERVAL_MS = 2_000
+const liveSeatUpdates = [
+  { seatId: 'A-1-06', status: 'held' },
+  { seatId: 'A-1-06', status: 'available' },
+  { seatId: 'B-2-06', status: 'reserved' },
+  { seatId: 'B-2-06', status: 'available' },
+  { seatId: 'C-3-08', status: 'sold' },
+  { seatId: 'C-3-08', status: 'available' },
+  { seatId: 'D-4-10', status: 'held' },
+  { seatId: 'D-4-10', status: 'available' }
+] as const
 
 const app = express()
+const server = createServer(app)
+const webSocketServer = new WebSocketServer({ server, path: '/seat-updates' })
 const cache = new LruCache<UserRecord>(CACHE_CAPACITY, CACHE_TTL_MS)
 const queue = new AsyncQueue(4)
 const rateLimiter = new DualWindowRateLimiter()
 const metrics = new MetricsTracker()
 const inFlightRequests = new Map<string, Promise<UserRecord | null>>()
+let liveUpdateIndex = 0
 
 app.use(cors())
 app.use(express.json())
@@ -162,8 +179,32 @@ app.get('/metrics', (_request, response) => {
   })
 })
 
-app.listen(PORT, () => {
-  console.log(`Server listening on http://localhost:${PORT}`)
+/**
+ * The stretch-goal live updates use a deterministic seat-status cycle so the
+ * client can animate state changes in a predictable way and Cypress can assert
+ * against a known update without relying on random timing or random seat ids.
+ */
+setInterval(() => {
+  const nextUpdate = liveSeatUpdates[liveUpdateIndex]
+
+  liveUpdateIndex = (liveUpdateIndex + 1) % liveSeatUpdates.length
+
+  for (const client of webSocketServer.clients) {
+    if (client.readyState !== WebSocket.OPEN) {
+      continue
+    }
+
+    client.send(
+      JSON.stringify({
+        type: 'seat-status-update',
+        payload: nextUpdate
+      })
+    )
+  }
+}, LIVE_UPDATES_INTERVAL_MS)
+
+server.listen(PORT, HOST, () => {
+  console.log(`Server listening on http://${HOST}:${PORT}`)
 })
 
 setInterval(() => {

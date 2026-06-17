@@ -67,6 +67,21 @@ describe('seating map', () => {
     cy.contains('0/8 seats selected').should('exist')
   })
 
+  it('supports dark and light mode toggling', () => {
+    cy.get('[data-testid="theme-toggle"]').click()
+    cy.document().its('documentElement').should('have.attr', 'data-theme', 'light')
+    cy.reload()
+    cy.document().its('documentElement').should('have.attr', 'data-theme', 'light')
+  })
+
+  it('receives deterministic live seat updates from the websocket feed', () => {
+    cy.contains('A-1-06').should('exist')
+    cy.get('[data-testid="seat-status-value"]').should('contain.text', 'Available')
+    cy.wait(2300)
+    cy.get('[data-testid="live-status"]').should('contain.text', 'Live status updated just now')
+    cy.get('[data-testid="seat-status-value"]').should('contain.text', 'Held')
+  })
+
   it('renders the core UI on a mobile viewport', () => {
     cy.viewport(390, 844)
     cy.visit('/')

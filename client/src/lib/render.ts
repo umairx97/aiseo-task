@@ -30,14 +30,16 @@ export function buildSeatLayers(
   seats: SeatViewModel[],
   selectedSeatIds: string[],
   activeSeatId: string | null,
-  showHeatmap: boolean
+  showHeatmap: boolean,
+  changedSeatIds: string[]
 ) {
   const selectedSeatIdSet = new Set(selectedSeatIds)
+  const changedSeatIdSet = new Set(changedSeatIds)
   const groupedPaths = new Map<string, string[]>()
   const emphasizedSeats: SeatViewModel[] = []
 
   for (const seat of seats) {
-    if (seat.id === activeSeatId || selectedSeatIdSet.has(seat.id)) {
+    if (seat.id === activeSeatId || selectedSeatIdSet.has(seat.id) || changedSeatIdSet.has(seat.id)) {
       emphasizedSeats.push(seat)
       continue
     }
@@ -106,15 +108,32 @@ export function getSectionLabelPosition(section: VenueSection) {
 
 /**
  * The seat glyph is expressed as one reusable path string so grouped seats can
- * be painted in bulk without mounting multiple SVG elements per seat.
+ * be painted in bulk without mounting multiple SVG elements per seat. The
+ * geometry mirrors the uploaded `cinema-seat.svg`, scaled into the map so the
+ * UI uses the provided seat asset while still letting status logic control the
+ * seat colors.
  */
 export function buildSeatGlyphPath(x: number, y: number) {
+  const iconHalfWidth = 10
+  const iconHalfHeight = 12.5
+  const left = x - iconHalfWidth
+  const top = y - iconHalfHeight
+  const scaleX = 20 / 32
+  const scaleY = 25 / 32
+
+  /**
+   * The source icon is defined in a 32 by 32 viewBox, so each path command is
+   * remapped into map coordinates through a simple axis scale and offset. That
+   * keeps the uploaded seat silhouette intact while letting every seat reuse one
+   * compact combined path string.
+   */
+  const mapX = (sourceX: number) => left + sourceX * scaleX
+  const mapY = (sourceY: number) => top + sourceY * scaleY
+
   return [
-    `M ${x - 8} ${y - 11} H ${x + 8} V ${y - 4} H ${x - 8} Z`,
-    `M ${x - 11} ${y - 2} H ${x + 11} V ${y + 10} H ${x - 11} Z`,
-    `M ${x - 8} ${y + 10} L ${x - 6} ${y + 4}`,
-    `M ${x + 8} ${y + 10} L ${x + 6} ${y + 4}`,
-    `M ${x - 3} ${y + 10} L ${x - 3} ${y + 5}`,
-    `M ${x + 3} ${y + 10} L ${x + 3} ${y + 5}`
+    `M ${mapX(9)} ${mapY(29)} H ${mapX(5)} C ${mapX(3.9)} ${mapY(29)} ${mapX(3)} ${mapY(28.1)} ${mapX(3)} ${mapY(27)} V ${mapY(17)} C ${mapX(3)} ${mapY(15.3)} ${mapX(4.3)} ${mapY(14)} ${mapX(6)} ${mapY(14)} C ${mapX(7.7)} ${mapY(14)} ${mapX(9)} ${mapY(15.3)} ${mapX(9)} ${mapY(17)} Z`,
+    `M ${mapX(27)} ${mapY(29)} H ${mapX(23)} V ${mapY(17)} C ${mapX(23)} ${mapY(15.3)} ${mapX(24.3)} ${mapY(14)} ${mapX(26)} ${mapY(14)} C ${mapX(27.7)} ${mapY(14)} ${mapX(29)} ${mapY(15.3)} ${mapX(29)} ${mapY(17)} V ${mapY(27)} C ${mapX(29)} ${mapY(28.1)} ${mapX(28.1)} ${mapY(29)} ${mapX(27)} ${mapY(29)} Z`,
+    `M ${mapX(9)} ${mapY(19)} H ${mapX(23)} V ${mapY(29)} H ${mapX(9)} Z`,
+    `M ${mapX(6)} ${mapY(14)} V ${mapY(7.8)} C ${mapX(6)} ${mapY(5.7)} ${mapX(7.7)} ${mapY(4)} ${mapX(9.8)} ${mapY(4)} H ${mapX(22.1)} C ${mapX(24.3)} ${mapY(4)} ${mapX(26)} ${mapY(5.7)} ${mapX(26)} ${mapY(7.8)} V ${mapY(14)} Z`
   ].join(' ')
 }
