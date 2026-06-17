@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "pnpm -r --parallel dev",
     "build": "pnpm -r build",
-    "e2e": "pnpm build && pnpm --dir client e2e:run:with-server"
+    "e2e": "pnpm build && pnpm --dir client e2e:run:with-server",
+    "test:unit": "pnpm --dir server test:unit && pnpm --dir client test:unit"
   }
 }
