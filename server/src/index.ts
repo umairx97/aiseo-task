@@ -1,0 +1,182 @@
+import cors from 'cors'
+import express from 'express'
+import { mockUsers } from './data/mockUsers.js'
+import { AsyncQueue } from './lib/asyncQueue.js'
+import { LruCache } from './lib/lruCache.js'
+import { MetricsTracker } from './lib/metrics.js'
+import { DualWindowRateLimiter } from './lib/rateLimiter.js'
+import type { UserRecord } from './types.js'
+
+const PORT = Number(process.env.PORT ?? 4000)
+const CACHE_TTL_MS = 60_000
+const CACHE_CAPACITY = 500
+
+const app = express()
+const cache = new LruCache<UserRecord>(CACHE_CAPACITY, CACHE_TTL_MS)
+const queue = new AsyncQueue(4)
+const rateLimiter = new DualWindowRateLimiter()
+const metrics = new MetricsTracker()
+const inFlightRequests = new Map<string, Promise<UserRecord | null>>()
+
+app.use(cors())
+app.use(express.json())
+
+app.use((request, response, next) => {
+  const clientId = request.ip || request.socket.remoteAddress || 'unknown-client'
+  const decision = rateLimiter.allow(clientId)
+
+  if (!decision.allowed) {
+    response.status(429).json({ error: decision.message })
+    return
+  }
+
+  next()
+})
+
+app.use((request, response, next) => {
+  const startedAt = performance.now()
+
+  response.on('finish', () => {
+    metrics.record(performance.now() - startedAt, response.statusCode)
+  })
+
+  next()
+})
+
+app.get('/users/:id', async (request, response) => {
+  const userId = Number(request.params.id)
+
+  if (!Number.isInteger(userId)) {
+    response.status(400).json({ error: 'User id must be a valid integer.' })
+    return
+  }
+
+  const cacheKey = String(userId)
+  const pendingRequest = inFlightRequests.get(cacheKey)
+
+  /**
+   * Follower requests for the same user id should not create extra cache misses
+   * or report themselves as fresh database work. They wait for the shared fetch
+   * promise, then read the populated cache entry and return that cached result.
+   */
+  if (pendingRequest) {
+    const user = await pendingRequest
+
+    if (!user) {
+      response.status(404).json({ error: `User with id ${userId} was not found.` })
+      return
+    }
+
+    response.json({
+      source: 'cache',
+      user: cache.get(cacheKey) ?? user
+    })
+    return
+  }
+
+  const cachedUser = cache.get(cacheKey)
+
+  if (cachedUser) {
+    response.json({
+      source: 'cache',
+      user: cachedUser
+    })
+    return
+  }
+
+  /**
+   * The first request owns the queued fetch and publishes its promise
+   * immediately so any overlapping requests can join it before another fetch
+   * begins.
+   */
+  const freshRequest = queue.enqueue(async () => {
+    const user = await fetchMockUser(userId)
+
+    if (user && !cache.hasFresh(cacheKey)) {
+      cache.set(cacheKey, user)
+    }
+
+    return user
+  })
+
+  inFlightRequests.set(cacheKey, freshRequest)
+
+  try {
+    const user = await freshRequest
+
+    if (!user) {
+      response.status(404).json({ error: `User with id ${userId} was not found.` })
+      return
+    }
+
+    response.json({
+      source: 'database',
+      user
+    })
+  } finally {
+    inFlightRequests.delete(cacheKey)
+  }
+})
+
+app.post('/users', (request, response) => {
+  const { name, email } = request.body as Partial<UserRecord>
+
+  if (!name || !email) {
+    response.status(400).json({ error: 'Both name and email are required.' })
+    return
+  }
+
+  const nextId = Math.max(...mockUsers.keys(), 0) + 1
+  const newUser: UserRecord = {
+    id: nextId,
+    name,
+    email
+  }
+
+  mockUsers.set(nextId, newUser)
+  cache.set(String(nextId), newUser)
+
+  response.status(201).json({
+    message: 'User created successfully.',
+    user: newUser
+  })
+})
+
+app.delete('/cache', (_request, response) => {
+  cache.clear()
+  response.json({ message: 'Cache cleared successfully.' })
+})
+
+app.get('/cache-status', (_request, response) => {
+  response.json({
+    ...cache.stats(),
+    ...metrics.snapshot()
+  })
+})
+
+app.get('/metrics', (_request, response) => {
+  response.json({
+    cache: cache.stats(),
+    requests: metrics.snapshot(),
+    inFlightRequests: inFlightRequests.size
+  })
+})
+
+app.listen(PORT, () => {
+  console.log(`Server listening on http://localhost:${PORT}`)
+})
+
+setInterval(() => {
+  cache.pruneExpiredEntries()
+}, 5_000)
+
+async function fetchMockUser(userId: number) {
+  await delay(200)
+  return mockUsers.get(userId) ?? null
+}
+
+function delay(durationMs: number) {
+  return new Promise<void>((resolve) => {
+    setTimeout(resolve, durationMs)
+  })
+}

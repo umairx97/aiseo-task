@@ -1,0 +1,10 @@
+{
+  "name": "aiseo-task",
+  "private": true,
+  "packageManager": "pnpm@10.22.0",
+  "scripts": {
+    "dev": "pnpm -r --parallel dev",
+    "build": "pnpm -r build",
+    "e2e": "pnpm --dir client e2e:run"
+  }
+}
