@@ -297,23 +297,38 @@ function App() {
   }
 
   /**
-   * Pointer selection converts viewport coordinates back into SVG viewBox space
-   * and uses geometric hit-testing against the seat dataset, which keeps mouse
-   * interaction working even though the bulk seat rendering is path-based.
+   * Pointer interactions share one coordinate-to-seat lookup so hover can update
+   * the details panel without changing selection, while click keeps using the
+   * same geometric hit-testing path for actual seat toggling.
    */
-  const handleMapPointer = (event: React.PointerEvent<SVGSVGElement>) => {
+  const getSeatFromPointerEvent = (event: React.PointerEvent<SVGSVGElement>) => {
     if (!venueModel || !venue || !mapSvgRef.current) {
-      return
+      return null
     }
 
     if (Date.now() < touchStateRef.current.suppressTapUntil) {
-      return
+      return null
     }
 
     const svgBounds = mapSvgRef.current.getBoundingClientRect()
     const x = ((event.clientX - svgBounds.left) / svgBounds.width) * venue.map.width
     const y = ((event.clientY - svgBounds.top) / svgBounds.height) * venue.map.height
-    const seat = findSeatAtPoint(venueModel.seats, x, y)
+
+    return findSeatAtPoint(venueModel.seats, x, y)
+  }
+
+  const handleMapPointerMove = (event: React.PointerEvent<SVGSVGElement>) => {
+    const seat = getSeatFromPointerEvent(event)
+
+    if (!seat) {
+      return
+    }
+
+    setActiveSeatId(seat.id)
+  }
+
+  const handleMapPointer = (event: React.PointerEvent<SVGSVGElement>) => {
+    const seat = getSeatFromPointerEvent(event)
 
     if (!seat) {
       return
@@ -573,6 +588,7 @@ function App() {
               className="venue-map"
               data-testid="venue-map"
               onClick={handleMapPointer}
+              onPointerMove={handleMapPointerMove}
               ref={mapSvgRef}
               style={{
                 transform: `translate(${touchViewport.panX}px, ${touchViewport.panY}px) scale(${touchViewport.scale})`

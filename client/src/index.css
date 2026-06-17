@@ -9,10 +9,10 @@
   --app-stage-bg: #0b1220;
   --app-selection-bg: rgba(30, 41, 59, 0.86);
   --app-button-bg: rgba(14, 165, 233, 0.16);
-  --app-button-hover: #0ea5e9;
-  --app-button-hover-copy: #f8fafc;
+  --app-button-hover: #075985;
+  --app-button-hover-copy: #e2e8f0;
   --app-theme-toggle-bg: rgba(15, 23, 42, 0.92);
-  --app-theme-toggle-hover: #0ea5e9;
+  --app-theme-toggle-hover: #075985;
   color: var(--app-copy);
   background: var(--app-bg);
   font-family:
@@ -243,7 +243,7 @@ dt {
   display: block;
   width: 100%;
   height: 100%;
-  cursor: crosshair;
+  cursor: default;
 }
 
 .map-background {
@@ -254,12 +254,14 @@ dt {
   fill: var(--app-stage-bg);
   stroke: rgba(125, 211, 252, 0.35);
   stroke-width: 4;
+  cursor: pointer;
 }
 
 .stage-runway {
   fill: var(--app-stage-bg);
   stroke: rgba(125, 211, 252, 0.28);
   stroke-width: 3;
+  cursor: pointer;
 }
 
 .stage-label {
@@ -281,6 +283,7 @@ dt {
 .seat-icon,
 .seat-glow,
 .seat-layer {
+  cursor: pointer;
   transition:
     opacity 120ms ease,
     stroke-width 120ms ease,
@@ -418,7 +421,7 @@ dt {
 .theme-toggle:hover,
 .theme-toggle:focus-visible {
   transform: translateY(-1px);
-  color: #f8fafc;
+  color: var(--app-button-hover-copy);
   border-color: var(--app-theme-toggle-hover);
   background: var(--app-theme-toggle-hover);
 }

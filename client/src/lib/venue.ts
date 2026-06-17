@@ -7,6 +7,11 @@ interface SeatNavigationIndexes {
   down: Record<string, string | undefined>
 }
 
+const SECTION_GRID_START_X = 72
+const SECTION_GRID_START_Y = 74
+const SECTION_GRID_COLUMN_GAP = 34
+const SECTION_GRID_ROW_GAP = 54
+
 export interface VenueModel {
   seats: SeatViewModel[]
   seatMap: Record<string, SeatViewModel>
@@ -26,6 +31,19 @@ export function buildVenueModel(venue: VenueData): VenueModel {
   for (const section of venue.sections) {
     for (const row of section.rows) {
       for (const seat of row.seats) {
+        /**
+         * The assessment venue file now supplies seat identity and section
+         * membership, but the UI intentionally regularizes each section into a
+         * square row/column grid so the cinema-seat icon has predictable spacing
+         * and a cleaner layout for styling.
+         */
+        const normalizedX =
+          section.transform.x + SECTION_GRID_START_X + (seat.col - 1) * SECTION_GRID_COLUMN_GAP * section.transform.scale
+        const normalizedY =
+          section.transform.y +
+          SECTION_GRID_START_Y +
+          (row.index - 1) * SECTION_GRID_ROW_GAP * section.transform.scale
+
         seats.push({
           id: seat.id,
           sectionId: section.id,
@@ -33,8 +51,8 @@ export function buildVenueModel(venue: VenueData): VenueModel {
           rowIndex: row.index,
           seatNumber: String(seat.col).padStart(2, '0'),
           col: seat.col,
-          x: section.transform.x + seat.x * section.transform.scale,
-          y: section.transform.y + seat.y * section.transform.scale,
+          x: normalizedX,
+          y: normalizedY,
           priceTier: seat.priceTier,
           status: seat.status
         })

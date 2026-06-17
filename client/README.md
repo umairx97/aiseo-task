@@ -1,3 +1,7 @@
-# Client Workspace
+# Client README
 
-The primary project documentation lives in the repository root at `README.md`. This workspace contains the React and TypeScript seating-map application used for the frontend portion of the assessment.
+The frontend is a Vite + React + TypeScript application that renders the venue from `public/venue.json` and keeps the main interaction logic in a small number of places: venue normalization in `src/lib/venue.ts`, SVG seat rendering and hit-testing in `src/lib/render.ts`, and UI state orchestration in `src/App.tsx`. The main architectural trade-off is that seats are rendered as grouped SVG paths instead of one React element per seat, which keeps the DOM light and supports large-seat-count performance better, but it also means hover, click, and keyboard behavior have to be handled through geometric hit-testing and shared active-seat state instead of per-seat component handlers.
+
+The required frontend features are implemented, including selection persistence, keyboard support, details panel updates, live subtotal, responsive layout, heat map, adjacent-seat helper, theme toggle, mobile pan/zoom, and live status updates from the backend WebSocket feed. The main TODO is deeper automated coverage for the gesture-heavy and live-update interactions: Cypress is included, but pinch-zoom behavior and some real-time UI timing cases are still better suited to manual verification or a more specialized browser automation setup if this were being productionized.
+
+To run the frontend locally, use `pnpm --dir client dev`. To run the frontend E2E tests, use `pnpm --dir client e2e:run` for the client-only Cypress flow or `pnpm e2e` from the repo root to run the built client against the built backend. If you want to inspect tests interactively, use `pnpm --dir client e2e:open`.

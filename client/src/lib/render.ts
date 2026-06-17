@@ -85,7 +85,7 @@ export function findSeatAtPoint(seats: SeatViewModel[], x: number, y: number) {
     }
   }
 
-  if (nearestDistance > 18) {
+  if (nearestDistance > 22) {
     return null
   }
 
@@ -114,12 +114,12 @@ export function getSectionLabelPosition(section: VenueSection) {
  * seat colors.
  */
 export function buildSeatGlyphPath(x: number, y: number) {
-  const iconHalfWidth = 10
-  const iconHalfHeight = 12.5
+  const iconHalfWidth = 13
+  const iconHalfHeight = 16
   const left = x - iconHalfWidth
   const top = y - iconHalfHeight
-  const scaleX = 20 / 32
-  const scaleY = 25 / 32
+  const scaleX = 26 / 32
+  const scaleY = 32 / 32
 
   /**
    * The source icon is defined in a 32 by 32 viewBox, so each path command is
